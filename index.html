@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GST Invoice & Quotation Maker</title>
+    
+    <!-- External Libraries (CDNs) -->
+    <script src="https://unpkg.com/dexie/dist/dexie.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2b6cb0">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Top Navigation -->
+    <header class="top-nav">
+        <div class="brand" onclick="navigateTo('dashboard-view')">
+            <span>GST Biller</span>
+        </div>
+        <button id="menu-btn" class="menu-btn">&#9776;</button>
+    </header>
+
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar" id="sidebar">
+            <nav>
+                <ul class="nav-list">
+                    <li><a href="#" onclick="navigateTo('dashboard-view')">Dashboard</a></li>
+                    <li><a href="#" onclick="navigateTo('document-form-view')">Make Document</a></li>
+                    <li><a href="#" onclick="navigateTo('document-list-view')">History</a></li>
+                    <li><a href="#" onclick="navigateTo('customer-view')">Customers</a></li>
+                    <li><a href="#" onclick="navigateTo('product-view')">Products</a></li>
+                    <li><a href="#" onclick="navigateTo('settings-view')">Settings</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            
+            <!-- Dashboard View -->
+            <section id="dashboard-view" class="view">
+                <h2>Dashboard</h2>
+                <div class="dashboard-grid">
+                    <div class="dashboard-section">
+                        <h3>Manage</h3>
+                        <div class="grid-cards">
+                            <div class="card" onclick="navigateTo('settings-view')">Business Profile</div>
+                            <div class="card" onclick="navigateTo('customer-view')">Customers</div>
+                            <div class="card" onclick="navigateTo('product-view')">Products</div>
+                            <div class="card" onclick="navigateTo('settings-view')">Terms & Cond.</div>
+                        </div>
+                    </div>
+                    <div class="dashboard-section">
+                        <h3>Discover</h3>
+                        <div class="grid-cards">
+                            <div class="card" onclick="openDocForm('Invoice')">Make Invoice</div>
+                            <div class="card" onclick="navigateTo('document-list-view')">Invoice List</div>
+                            <div class="card" onclick="openDocForm('Quotation')">Make Quotation</div>
+                            <div class="card" onclick="navigateTo('document-list-view')">Quotation List</div>
+                            <div class="card" onclick="openDocForm('Proforma')">Proforma Invoice</div>
+                            <div class="card" onclick="openDocForm('Purchase Order')">Purchase Order</div>
+                            <div class="card" onclick="openDocForm('Delivery Note')">Delivery Note</div>
+                            <div class="card" onclick="openDocForm('Receipt')">Receipt</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Document Form View -->
+            <section id="document-form-view" class="view hidden">
+                <h2 id="doc-title-display">Make Document</h2>
+                <form id="document-form" class="card-form">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Document Type</label>
+                            <select id="docType" required>
+                                <option value="Invoice">Tax Invoice</option>
+                                <option value="Quotation">Quotation</option>
+                                <option value="Proforma">Proforma Invoice</option>
+                                <option value="Purchase Order">Purchase Order</option>
+                                <option value="Delivery Note">Delivery Note</option>
+                                <option value="Receipt">Receipt</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Document Number</label>
+                            <input type="text" id="docNumber" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Date</label>
+                            <input type="date" id="docDate" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group full-width">
+                            <label>Select Customer</label>
+                            <select id="docCustomer" required>
+                                <option value="" disabled selected>Select a customer...</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="table-responsive">
+                        <table class="doc-table" id="doc-items-table">
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th>Description</th>
+                                    <th>HSN</th>
+                                    <th>UOM</th>
+                                    <th>Qty</th>
+                                    <th>Price</th>
+                                    <th>GST %</th>
+                                    <th>Amount</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="doc-tbody">
+                                <!-- Dynamic rows injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <button type="button" class="btn btn-secondary" onclick="addDocRow()">+ Add Row</button>
+
+                    <div class="totals-section">
+                        <div class="totals-row">
+                            <span>Subtotal:</span>
+                            <span id="docSubTotal">₹0.00</span>
+                        </div>
+                        <div class="totals-row tax-cgst-sgst hidden">
+                            <span>CGST:</span>
+                            <span id="docCgst">₹0.00</span>
+                        </div>
+                        <div class="totals-row tax-cgst-sgst hidden">
+                            <span>SGST:</span>
+                            <span id="docSgst">₹0.00</span>
+                        </div>
+                        <div class="totals-row tax-igst hidden">
+                            <span>IGST:</span>
+                            <span id="docIgst">₹0.00</span>
+                        </div>
+                        <div class="totals-row grand-total">
+                            <span>Grand Total:</span>
+                            <span id="docGrandTotal">₹0.00</span>
+                        </div>
+                        <div class="amount-in-words" id="docAmountInWords">Zero Rupees Only</div>
+                    </div>
+
+                    <div class="form-group full-width">
+                        <label>Terms & Conditions</label>
+                        <textarea id="docTerms" rows="3"></textarea>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Save Document</button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Document List View -->
+            <section id="document-list-view" class="view hidden">
+                <h2>Document History</h2>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Type</th>
+                                <th>Number</th>
+                                <th>Customer</th>
+                                <th>Amount</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="document-list-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Customer View -->
+            <section id="customer-view" class="view hidden">
+                <h2>Manage Customers</h2>
+                <form id="customer-form" class="card-form">
+                    <div class="form-row">
+                        <div class="form-group full-width">
+                            <label>Customer Name</label>
+                            <input type="text" id="custName" required>
+                        </div>
+                        <div class="form-group">
+                            <label>GSTIN</label>
+                            <input type="text" id="custGstin" placeholder="e.g., 27ABCDE1234F1Z5">
+                        </div>
+                        <div class="form-group">
+                            <label>Phone Number</label>
+                            <input type="text" id="custPhone">
+                        </div>
+                    </div>
+                    <div class="form-group full-width">
+                        <label>Address</label>
+                        <textarea id="custAddress" rows="2"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save Customer</button>
+                </form>
+                <hr>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>GSTIN</th>
+                                <th>Phone</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="customer-list-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Product View -->
+            <section id="product-view" class="view hidden">
+                <h2>Manage Products / Services</h2>
+                <form id="product-form" class="card-form">
+                    <div class="form-row">
+                        <div class="form-group full-width">
+                            <label>Product/Service Name</label>
+                            <input type="text" id="prodName" required>
+                        </div>
+                        <div class="form-group">
+                            <label>HSN / SAC Code</label>
+                            <input type="text" id="prodHsn">
+                        </div>
+                        <div class="form-group">
+                            <label>UOM (Unit)</label>
+                            <input type="text" id="prodUom" placeholder="e.g., PCS, KG">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Unit Price</label>
+                            <input type="number" step="0.01" id="prodPrice" required>
+                        </div>
+                        <div class="form-group">
+                            <label>GST Rate (%)</label>
+                            <select id="prodGstRate">
+                                <option value="0">0%</option>
+                                <option value="5">5%</option>
+                                <option value="12">12%</option>
+                                <option value="18" selected>18%</option>
+                                <option value="28">28%</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group full-width">
+                        <label>Description (Optional)</label>
+                        <textarea id="prodDesc" rows="2"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save Product</button>
+                </form>
+                <hr>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>HSN</th>
+                                <th>Price</th>
+                                <th>GST</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="product-list-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Settings View -->
+            <section id="settings-view" class="view hidden">
+                <h2>Business Profile Settings</h2>
+                <form id="settings-form" class="card-form">
+                    <h3>Basic Information</h3>
+                    <div class="form-row">
+                        <div class="form-group full-width">
+                            <label>Business Name</label>
+                            <input type="text" id="bizName" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Contact Name</label>
+                            <input type="text" id="bizContactName">
+                        </div>
+                        <div class="form-group">
+                            <label>GSTIN</label>
+                            <input type="text" id="bizGstin" placeholder="27ABCDE1234F1Z5">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Email</label>
+                            <input type="email" id="bizEmail">
+                        </div>
+                        <div class="form-group">
+                            <label>Phone Number</label>
+                            <input type="text" id="bizPhone">
+                        </div>
+                    </div>
+                    <div class="form-group full-width">
+                        <label>Business Address</label>
+                        <textarea id="bizAddress" rows="3"></textarea>
+                    </div>
+
+                    <h3>Bank Details & Payments</h3>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Account Name</label>
+                            <input type="text" id="bizAccountName">
+                        </div>
+                        <div class="form-group">
+                            <label>Account Number</label>
+                            <input type="text" id="bizAccountNumber">
+                        </div>
+                        <div class="form-group">
+                            <label>IFSC Code</label>
+                            <input type="text" id="bizIfsc">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>UPI ID (For QR Code)</label>
+                        <input type="text" id="bizUpiId" placeholder="business@sbi">
+                    </div>
+
+                    <h3>Branding (Upload PNG/JPG)</h3>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Company Logo</label>
+                            <input type="file" id="bizLogo" accept="image/*">
+                            <img id="bizLogoPreview" class="img-preview" />
+                        </div>
+                        <div class="form-group">
+                            <label>Authorized Signature</label>
+                            <input type="file" id="bizSignature" accept="image/*">
+                            <img id="bizSignaturePreview" class="img-preview" />
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Save Settings</button>
+                </form>
+            </section>
+        </main>
+    </div>
+    <div id="hidden-qr-container" style="display:none;"></div>
+    <script src="app.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js');
+            });
+        }
+    </script>
+</body>
+</html>
